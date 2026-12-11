@@ -49,8 +49,14 @@ func main() {
 	slog.Info("server stopped")
 }
 
-// ルートはここに追加する: mux.HandleFunc("GET /path", handler)
 func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/works", listWorks)                                              // 作品一覧・検索
+	mux.HandleFunc("GET /api/v1/works/ranking", listWorkRanking)                                // 考察が盛り上がっている作品
+	mux.HandleFunc("GET /api/v1/works/{type}/{id}", getWork)                                    // 作品詳細
+	mux.HandleFunc("GET /api/v1/works/{type}/{id}/analysis", getWorkAnalysis)                   // 作品の考察
+	mux.HandleFunc("GET /api/v1/works/{type}/{id}/analysis/contents", listWorkAnalysisContents) // 作品の考察コンテンツ一覧
+	mux.HandleFunc("GET /api/v1/analysis-contents/featured", getFeaturedAnalysisContent)        // 注目の考察
+	mux.HandleFunc("GET /api/v1/analysis-contents/{id}", getAnalysisContent)                    // 考察コンテンツ詳細
 	return mux
 }
