@@ -14,6 +14,10 @@
 | GET | `/analysis-contents/featured` | 注目の考察 | ホーム |
 | GET | `/analysis-contents/{id}` | 考察コンテンツ詳細 | 考察詳細 |
 
+## 画面
+
+`go run .`（リポジトリ直下で起動）後、`http://localhost:8080/` で作品一覧画面（`web/index.html`）を表示する。
+
 ## 設定（.env）
 
 設定は `.env` に書く（起動時に読み込む）。OS の環境変数が設定済みなら、そちらが優先される。

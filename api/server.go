@@ -22,5 +22,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/works/{type}/{id}/analysis/contents", s.listWorkAnalysisContents) // 作品の考察コンテンツ一覧
 	mux.HandleFunc("GET /api/v1/analysis-contents/featured", s.getFeaturedAnalysisContent)        // 注目の考察
 	mux.HandleFunc("GET /api/v1/analysis-contents/{id}", s.getAnalysisContent)                    // 考察コンテンツ詳細
+	mux.Handle("GET /", http.FileServer(http.Dir("web")))
 	return mux
 }

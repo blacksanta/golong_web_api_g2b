@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>作品検索</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
+  main { padding: 16px 16px 32px; max-width: 960px; margin: 0 auto; }
+  input[type=search] { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; font-size: 16px; }
+  .tabs { display: flex; gap: 8px; margin: 12px 0; }
+  .tabs button { padding: 6px 14px; border-radius: 999px; border: 1px solid #444; background: #222; color: #eee; cursor: pointer; }
+  .tabs button[aria-pressed=true] { background: #eee; color: #111; }
+  .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; align-items: start; }
+  .poster { aspect-ratio: 3 / 2; width: 100%; object-fit: cover; border-radius: 8px; background: #333; display: flex; align-items: center; justify-content: center; color: #888; font-size: 12px; }
+  .poster.movie { aspect-ratio: 2 / 3; }
+  .title { margin: 6px 0 2px; font-size: 14px; }
+  .meta { margin: 0; font-size: 12px; color: #aaa; }
+  .status { margin: 24px 0; text-align: center; color: #aaa; }
+  .more { display: block; margin: 24px auto 0; padding: 8px 24px; }
+</style>
+</head>
+<body>
+<main>
+  <form id="search" role="search">
+    <input type="search" name="q" placeholder="作品名を検索" aria-label="作品名を検索">
+  </form>
+  <div class="tabs" role="group" aria-label="種別">
+    <button type="button" data-type="">すべて</button>
+    <button type="button" data-type="movie">映画</button>
+    <button type="button" data-type="anime">アニメ</button>
+    <button type="button" data-type="drama">ドラマ</button>
+  </div>
+  <ul class="grid" id="grid"></ul>
+  <p class="status" id="status" role="status"></p>
+  <button type="button" class="more" id="more" hidden>もっと見る</button>
+</main>
+<script>
+const LIMIT = 20;
+const params = new URLSearchParams(location.search);
+const state = { q: params.get("q") || "", type: params.get("type") || "", offset: 0, loaded: 0 };
+
+const form = document.getElementById("search");
+const grid = document.getElementById("grid");
+const statusEl = document.getElementById("status");
+const moreBtn = document.getElementById("more");
+const tabs = document.querySelectorAll(".tabs button");
+
+form.q.value = state.q;
+
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function card(work) {
+  const li = el("li");
+  if (work.image) {
+    const img = el("img", `poster ${work.type}`);
+    img.src = work.image;
+    img.alt = "";
+    img.loading = "lazy";
+    li.append(img);
+  } else {
+    li.append(el("div", `poster ${work.type}`, "No Image"));
+  }
+  li.append(el("p", "title", work.title));
+  const year = work.year != null ? `${work.year} / ` : "";
+  li.append(el("p", "meta", `${year}${work.analysis_count}件の考察`));
+  return li;
+}
+
+function syncUI() {
+  tabs.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.type === state.type)));
+  const p = new URLSearchParams();
+  if (state.q) p.set("q", state.q);
+  if (state.type) p.set("type", state.type);
+  history.replaceState(null, "", p.size ? `?${p}` : location.pathname);
+}
+
+async function load(reset) {
+  if (reset) {
+    state.offset = 0;
+    state.loaded = 0;
+    grid.replaceChildren();
+  }
+  moreBtn.hidden = true;
+  statusEl.replaceChildren("読み込み中…");
+  const p = new URLSearchParams({ limit: LIMIT, offset: state.offset });
+  if (state.q) p.set("q", state.q);
+  if (state.type) p.set("type", state.type);
+  try {
+    const res = await fetch(`/api/v1/works?${p}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    grid.append(...data.items.map(card));
+    state.loaded += data.items.length;
+    state.offset += LIMIT;
+    statusEl.replaceChildren(data.total === 0 ? "該当する作品がありません" : "");
+    moreBtn.hidden = state.loaded >= data.total;
+  } catch (err) {
+    const retry = el("button", null, "再読み込み");
+    retry.type = "button";
+    retry.onclick = () => load(false);
+    statusEl.replaceChildren("読み込みに失敗しました。", retry);
+  }
+}
+
+form.addEventListener("submit", e => {
+  e.preventDefault();
+  state.q = form.q.value.trim();
+  syncUI();
+  load(true);
+});
+tabs.forEach(b => b.addEventListener("click", () => {
+  state.type = b.dataset.type;
+  syncUI();
+  load(true);
+}));
+moreBtn.addEventListener("click", () => load(false));
+
+syncUI();
+load(true);
+</script>
+</body>
+</html>
