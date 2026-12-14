@@ -10,18 +10,34 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/joho/godotenv"
+
 	"go_web_api/api"
 )
 
 func main() {
+	_ = godotenv.Load() // .env は任意。無ければ OS の環境変数だけを使う
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
+	dbPath := os.Getenv("DB_PATH")
+	if dbPath == "" {
+		dbPath = "data/consideration.db"
+	}
+
+	db, err := api.OpenDB(dbPath)
+	if err != nil {
+		slog.Error("db open error", "err", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+	slog.Info("db opened", "path", dbPath)
 
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           api.NewServer().Handler(),
+		Handler:           api.NewServer(db).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,

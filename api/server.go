@@ -1,11 +1,16 @@
 package api
 
-import "net/http"
+import (
+	"database/sql"
+	"net/http"
+)
 
-type Server struct{}
+type Server struct {
+	db *sql.DB
+}
 
-func NewServer() *Server {
-	return &Server{}
+func NewServer(db *sql.DB) *Server {
+	return &Server{db: db}
 }
 
 func (s *Server) Handler() http.Handler {
