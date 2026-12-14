@@ -14,9 +14,8 @@
 | GET | `/analysis-contents/featured` | 注目の考察 | ホーム |
 | GET | `/analysis-contents/{id}` | 考察コンテンツ詳細 | 考察詳細 |
 
-## DB 設定
+## 設定（.env）
 
-SQLite（ドライバー: `modernc.org/sqlite`、cgo 不要）を読み取り専用（`mode=ro`）で開く。
 設定は `.env` に書く（起動時に読み込む）。OS の環境変数が設定済みなら、そちらが優先される。
 
 ```sh
@@ -25,7 +24,12 @@ cp .env.example .env
 
 | 変数 | 既定値 | 説明 |
 | --- | --- | --- |
+| `PORT` | `8080` | HTTP サーバーの待ち受けポート |
 | `DB_PATH` | `data/consideration.db` | SQLite ファイルのパス |
+
+### DB
+
+SQLite（ドライバー: `modernc.org/sqlite`、cgo 不要）を読み取り専用（`mode=ro`）で開く。
 
 - `data/` は `.gitignore` 対象のため、DB ファイルは別途配置する
 - DB ファイルが無い・開けない場合はサーバーが起動時にエラー終了する
