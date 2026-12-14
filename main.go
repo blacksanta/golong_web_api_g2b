@@ -9,6 +9,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"go_web_api/api"
 )
 
 func main() {
@@ -19,7 +21,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           newMux(),
+		Handler:           api.NewServer().Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -47,16 +49,4 @@ func main() {
 		os.Exit(1)
 	}
 	slog.Info("server stopped")
-}
-
-func newMux() *http.ServeMux {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/works", listWorks)                                              // 作品一覧・検索
-	mux.HandleFunc("GET /api/v1/works/ranking", listWorkRanking)                                // 考察が盛り上がっている作品
-	mux.HandleFunc("GET /api/v1/works/{type}/{id}", getWork)                                    // 作品詳細
-	mux.HandleFunc("GET /api/v1/works/{type}/{id}/analysis", getWorkAnalysis)                   // 作品の考察
-	mux.HandleFunc("GET /api/v1/works/{type}/{id}/analysis/contents", listWorkAnalysisContents) // 作品の考察コンテンツ一覧
-	mux.HandleFunc("GET /api/v1/analysis-contents/featured", getFeaturedAnalysisContent)        // 注目の考察
-	mux.HandleFunc("GET /api/v1/analysis-contents/{id}", getAnalysisContent)                    // 考察コンテンツ詳細
-	return mux
 }
