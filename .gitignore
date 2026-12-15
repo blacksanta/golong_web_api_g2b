@@ -4,3 +4,9 @@
 .DS_Store
 .env
 *_test.go
+specscore.local.yaml
+**/.*.lifecycle-transaction.lock
+.specscore-lifecycle.lock
+/spec/
+/AGENTS.md
+/specscore.yaml
