@@ -31,6 +31,9 @@
     <button type="button" data-type="anime">アニメ</button>
     <button type="button" data-type="drama">ドラマ</button>
   </div>
+  <div class="tabs" role="group" aria-label="並べ替え">
+    <button type="button" id="popular">盛り上がっている順</button>
+  </div>
   <ul class="grid" id="grid"></ul>
   <p class="status" id="status" role="status"></p>
   <button type="button" class="more" id="more" hidden>もっと見る</button>
@@ -38,13 +41,20 @@
 <script>
 const LIMIT = 20;
 const params = new URLSearchParams(location.search);
-const state = { q: params.get("q") || "", type: params.get("type") || "", offset: 0, loaded: 0 };
+const state = {
+  q: params.get("q") || "",
+  type: params.get("type") || "",
+  popular: params.get("sort") === "popular",
+  offset: 0,
+  loaded: 0
+};
 
 const form = document.getElementById("search");
 const grid = document.getElementById("grid");
 const statusEl = document.getElementById("status");
 const moreBtn = document.getElementById("more");
-const tabs = document.querySelectorAll(".tabs button");
+const tabs = document.querySelectorAll(".tabs button[data-type]");
+const popularBtn = document.getElementById("popular");
 
 form.q.value = state.q;
 
@@ -74,9 +84,11 @@ function card(work) {
 
 function syncUI() {
   tabs.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.type === state.type)));
+  popularBtn.setAttribute("aria-pressed", String(state.popular));
   const p = new URLSearchParams();
   if (state.q) p.set("q", state.q);
   if (state.type) p.set("type", state.type);
+  if (state.popular) p.set("sort", "popular");
   history.replaceState(null, "", p.size ? `?${p}` : location.pathname);
 }
 
@@ -92,7 +104,8 @@ async function load(reset) {
   if (state.q) p.set("q", state.q);
   if (state.type) p.set("type", state.type);
   try {
-    const res = await fetch(`/api/v1/works?${p}`);
+    const endpoint = state.popular ? "/api/v1/works/ranking" : "/api/v1/works";
+    const res = await fetch(`${endpoint}?${p}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     grid.append(...data.items.map(card));
@@ -119,6 +132,11 @@ tabs.forEach(b => b.addEventListener("click", () => {
   syncUI();
   load(true);
 }));
+popularBtn.addEventListener("click", () => {
+  state.popular = !state.popular;
+  syncUI();
+  load(true);
+});
 moreBtn.addEventListener("click", () => load(false));
 
 syncUI();
