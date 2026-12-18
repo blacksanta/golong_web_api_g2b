@@ -16,7 +16,14 @@
 
 ## 画面
 
-`go run .`（リポジトリ直下で起動）後、`http://localhost:8080/` で作品一覧画面（`web/index.html`）を表示する。
+`go run .`（リポジトリ直下で起動）後、ブラウザで開く。画面は `web/index.html` 1 枚の SPA（React 不使用、History API でルーティング）。
+
+| パス | 画面 |
+| --- | --- |
+| `/` | 作品一覧・検索 |
+| `/works/{type}/{id}` | 作品詳細 |
+
+画面パスを足すときは `api/server.go` にも `serveIndex` のルートを足す（リロード・直開きで index.html を返すため）。
 
 ## 設定（.env）
 

@@ -7,6 +7,8 @@
 <style>
   body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
   main { padding: 16px 16px 32px; max-width: 960px; margin: 0 auto; }
+  [hidden] { display: none !important; } /* .more の display:block が hidden 属性に勝たないように */
+  a { color: inherit; text-decoration: none; }
   input[type=search] { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; font-size: 16px; }
   .tabs { display: flex; gap: 8px; margin: 12px 0; }
   .tabs button { padding: 6px 14px; border-radius: 999px; border: 1px solid #444; background: #222; color: #eee; cursor: pointer; }
@@ -18,35 +20,40 @@
   .meta { margin: 0; font-size: 12px; color: #aaa; }
   .status { margin: 24px 0; text-align: center; color: #aaa; }
   .more { display: block; margin: 24px auto 0; padding: 8px 24px; }
+  /* 作品詳細 */
+  .head { display: flex; gap: 16px; align-items: flex-start; }
+  .head .poster { width: 120px; flex: none; }
+  .head h1 { margin: 0 0 4px; font-size: 22px; }
+  .synopsis { margin: 8px 0; font-size: 14px; line-height: 1.6; }
+  .badges { display: flex; gap: 6px; }
+  .badge { padding: 2px 8px; border-radius: 4px; background: #333; font-size: 12px; }
+  .cards { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 12px; }
+  .cards a { display: block; padding: 12px 14px; border: 1px solid #333; border-radius: 8px; background: #1a1a1a; }
+  .cards .label { float: right; font-size: 11px; color: #aaa; }
+  .cards .title { margin: 0; font-size: 15px; }
 </style>
 </head>
 <body>
 <main>
-  <form id="search" role="search">
-    <input type="search" name="q" placeholder="作品名を検索" aria-label="作品名を検索">
-  </form>
-  <div class="tabs" role="group" aria-label="種別">
-    <button type="button" data-type="">すべて</button>
-    <button type="button" data-type="movie">映画</button>
-    <button type="button" data-type="anime">アニメ</button>
-    <button type="button" data-type="drama">ドラマ</button>
-  </div>
-  <ul class="grid" id="grid"></ul>
-  <p class="status" id="status" role="status"></p>
-  <button type="button" class="more" id="more" hidden>もっと見る</button>
+  <section id="list-view" hidden>
+    <form id="search" role="search">
+      <input type="search" name="q" placeholder="作品名を検索" aria-label="作品名を検索">
+    </form>
+    <div class="tabs" role="group" aria-label="種別">
+      <button type="button" data-type="">すべて</button>
+      <button type="button" data-type="movie">映画</button>
+      <button type="button" data-type="anime">アニメ</button>
+      <button type="button" data-type="drama">ドラマ</button>
+    </div>
+    <ul class="grid" id="grid"></ul>
+    <p class="status" id="status" role="status"></p>
+    <button type="button" class="more" id="more" hidden>もっと見る</button>
+  </section>
+  <section id="work-view" hidden></section>
 </main>
 <script>
 const LIMIT = 20;
-const params = new URLSearchParams(location.search);
-const state = { q: params.get("q") || "", type: params.get("type") || "", offset: 0, loaded: 0 };
-
-const form = document.getElementById("search");
-const grid = document.getElementById("grid");
-const statusEl = document.getElementById("status");
-const moreBtn = document.getElementById("more");
-const tabs = document.querySelectorAll(".tabs button");
-
-form.q.value = state.q;
+const TYPE_LABEL = { movie: "映画", anime: "アニメ", drama: "ドラマ" };
 
 function el(tag, className, text) {
   const e = document.createElement(tag);
@@ -55,20 +62,39 @@ function el(tag, className, text) {
   return e;
 }
 
+function poster(work) {
+  if (!work.image) return el("div", `poster ${work.type}`, "No Image");
+  const img = el("img", `poster ${work.type}`);
+  img.src = work.image;
+  img.alt = "";
+  img.loading = "lazy";
+  return img;
+}
+
+function retryStatus(statusEl, onRetry) {
+  const retry = el("button", null, "再読み込み");
+  retry.type = "button";
+  retry.onclick = onRetry;
+  statusEl.replaceChildren("読み込みに失敗しました。", retry);
+}
+
+// ---- 作品一覧 `/` ----
+const listView = document.getElementById("list-view");
+const form = document.getElementById("search");
+const grid = document.getElementById("grid");
+const statusEl = document.getElementById("status");
+const moreBtn = document.getElementById("more");
+const tabs = document.querySelectorAll(".tabs button");
+let state = null; // 初回表示で初期化。以降は一覧の DOM と状態を保持して戻ったときに再利用する
+
 function card(work) {
-  const li = el("li");
-  if (work.image) {
-    const img = el("img", `poster ${work.type}`);
-    img.src = work.image;
-    img.alt = "";
-    img.loading = "lazy";
-    li.append(img);
-  } else {
-    li.append(el("div", `poster ${work.type}`, "No Image"));
-  }
-  li.append(el("p", "title", work.title));
+  const a = el("a");
+  a.href = `/works/${work.type}/${work.id}`;
+  a.append(poster(work), el("p", "title", work.title));
   const year = work.year != null ? `${work.year} / ` : "";
-  li.append(el("p", "meta", `${year}${work.analysis_count}件の考察`));
+  a.append(el("p", "meta", `${year}${work.analysis_count}件の考察`));
+  const li = el("li");
+  li.append(a);
   return li;
 }
 
@@ -101,10 +127,7 @@ async function load(reset) {
     statusEl.replaceChildren(data.total === 0 ? "該当する作品がありません" : "");
     moreBtn.hidden = state.loaded >= data.total;
   } catch (err) {
-    const retry = el("button", null, "再読み込み");
-    retry.type = "button";
-    retry.onclick = () => load(false);
-    statusEl.replaceChildren("読み込みに失敗しました。", retry);
+    retryStatus(statusEl, () => load(false));
   }
 }
 
@@ -121,8 +144,119 @@ tabs.forEach(b => b.addEventListener("click", () => {
 }));
 moreBtn.addEventListener("click", () => load(false));
 
-syncUI();
-load(true);
+function renderList() {
+  document.title = "作品検索";
+  const params = new URLSearchParams(location.search);
+  const q = params.get("q") || "", type = params.get("type") || "";
+  if (state && state.q === q && state.type === type) return;
+  state = { q, type, offset: 0, loaded: 0 };
+  form.q.value = q;
+  syncUI();
+  load(true);
+}
+
+// ---- 作品詳細 `/works/{type}/{id}` ----
+const workView = document.getElementById("work-view");
+let workSeq = 0; // 遷移が重なったとき、古い fetch の結果で描画しないための番号
+
+// 400/404 は null（見つからない）、それ以外の失敗は例外
+async function getJSON(url) {
+  const res = await fetch(url);
+  if (res.status === 400 || res.status === 404) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function renderWork(type, id) {
+  const seq = ++workSeq;
+  const base = `/api/v1/works/${encodeURIComponent(type)}/${encodeURIComponent(id)}`;
+  const status = el("p", "status", "読み込み中…");
+  status.setAttribute("role", "status");
+  workView.replaceChildren(status);
+  let work;
+  try {
+    work = await getJSON(base);
+  } catch (err) {
+    if (seq === workSeq) retryStatus(status, () => renderWork(type, id));
+    return;
+  }
+  if (seq !== workSeq) return;
+  if (!work) {
+    document.title = "見つかりません";
+    status.textContent = "見つかりません";
+    return;
+  }
+  document.title = work.title;
+
+  const head = el("div", "head");
+  const info = el("div");
+  const meta = [work.year, work.genre.join("・")].filter(v => v != null && v !== "").join(" / ");
+  const badges = el("div", "badges");
+  badges.append(el("span", "badge", TYPE_LABEL[work.type]), el("span", "badge", `${work.analysis_count}件の考察`));
+  info.append(el("h1", null, work.title), el("p", "meta", meta), el("p", "synopsis", work.synopsis), badges);
+  head.append(poster(work), info);
+
+  const cards = el("ul", "cards");
+  const cardsStatus = el("p", "status");
+  const more = el("button", "more", "もっと見る");
+  more.type = "button";
+  let offset = 0;
+  async function loadContents() {
+    more.hidden = true;
+    cardsStatus.replaceChildren("読み込み中…");
+    try {
+      const data = await getJSON(`${base}/analysis/contents?limit=${LIMIT}&offset=${offset}`);
+      if (seq !== workSeq || !data) return;
+      cards.append(...data.items.map(c => {
+        const a = el("a");
+        a.href = `/analysis-contents/${c.id}`;
+        a.append(el("span", "label", "ネタバレあり"), el("p", "title", c.title));
+        const li = el("li");
+        li.append(a);
+        return li;
+      }));
+      offset += LIMIT;
+      cardsStatus.replaceChildren(data.total === 0 ? "考察はまだありません" : "");
+      more.hidden = offset >= data.total;
+    } catch (err) {
+      retryStatus(cardsStatus, loadContents);
+    }
+  }
+  more.onclick = loadContents;
+
+  workView.replaceChildren(head, cards, cardsStatus, more);
+  loadContents();
+}
+
+// ---- ルーター ----
+function match(path) {
+  if (path === "/") return () => renderList();
+  const m = path.match(/^\/works\/([^/]+)\/([^/]+)$/);
+  if (m) return () => renderWork(decodeURIComponent(m[1]), decodeURIComponent(m[2]));
+  return null;
+}
+
+function route() {
+  const render = match(location.pathname);
+  listView.hidden = location.pathname !== "/";
+  workView.hidden = !listView.hidden;
+  if (render) render();
+  else workView.replaceChildren(el("p", "status", "見つかりません"));
+}
+
+document.addEventListener("click", e => {
+  const a = e.target.closest("a");
+  if (!a || a.target || a.origin !== location.origin) return;
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (!match(a.pathname)) return; // 未対応の画面はサーバーに任せる
+  e.preventDefault();
+  history.pushState(null, "", a.pathname + a.search);
+  scrollTo(0, 0);
+  route();
+});
+window.addEventListener("popstate", route);
+
+route();
 </script>
 </body>
 </html>
