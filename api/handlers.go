@@ -1,6 +1,8 @@
 package api
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -88,8 +90,26 @@ func (s *Server) listWorkRanking(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/v1/works/{type}/{id} 作品詳細
 func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
-	// TODO: 実装
-	http.Error(w, http.StatusText(http.StatusNotImplemented), http.StatusNotImplemented)
+	typ := r.PathValue("type")
+	if !workTypes[typ] {
+		writeError(w, http.StatusBadRequest, "invalid_type", "type must be movie, drama or anime")
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		writeError(w, http.StatusBadRequest, "invalid_parameter", "id must be a positive integer")
+		return
+	}
+	wk, err := s.findWork(r.Context(), typ, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "work not found")
+		return
+	}
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, wk)
 }
 
 // GET /api/v1/works/{type}/{id}/analysis 作品の考察

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"strconv"
 	"strings"
@@ -57,4 +58,26 @@ func splitList(s, sep string) []string {
 		return []string{}
 	}
 	return strings.Split(s, sep)
+}
+
+// findWork は (type, id) の作品を返す。無ければ sql.ErrNoRows。
+func (s *Server) findWork(ctx context.Context, typ string, id int64) (Work, error) {
+	rows, err := s.db.QueryContext(ctx, worksCTE+`
+SELECT w.type, w.id, w.title, w.year, w.directors, w.genre, w.synopsis, w.image, COUNT(c.id)
+FROM works w
+LEFT JOIN synopsises s ON s.work_type = w.type AND s.work_id = w.id
+LEFT JOIN synopsis_contents c ON c.analysis_id = s.id
+WHERE w.type = ?1 AND w.id = ?2
+GROUP BY w.type, w.id`, typ, id)
+	if err != nil {
+		return Work{}, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return Work{}, err
+		}
+		return Work{}, sql.ErrNoRows
+	}
+	return scanWork(rows)
 }
