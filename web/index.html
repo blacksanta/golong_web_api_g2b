@@ -12,6 +12,12 @@
   .tabs button { padding: 6px 14px; border-radius: 999px; border: 1px solid #444; background: #222; color: #eee; cursor: pointer; }
   .tabs button[aria-pressed=true] { background: #eee; color: #111; }
   .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; align-items: start; }
+  .featured { margin: 8px 0 36px; }
+  .featured-grid { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .featured-card { height: 100%; box-sizing: border-box; padding: 16px; border: 1px solid #333; border-radius: 10px; background: #1b1b1b; }
+  .featured-card h3 { margin: 8px 0; font-size: 16px; }
+  .featured-content { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; margin: 0 0 12px; color: #ccc; font-size: 14px; line-height: 1.6; }
+  .featured-source { color: #9dc8ff; font-size: 13px; }
   .poster { aspect-ratio: 3 / 2; width: 100%; object-fit: cover; border-radius: 8px; background: #333; display: flex; align-items: center; justify-content: center; color: #888; font-size: 12px; }
   .poster.movie { aspect-ratio: 2 / 3; }
   .title { margin: 6px 0 2px; font-size: 14px; }
@@ -22,21 +28,34 @@
 </head>
 <body>
 <main>
-  <form id="search" role="search">
-    <input type="search" name="q" placeholder="作品名を検索" aria-label="作品名を検索">
-  </form>
-  <div class="tabs" role="group" aria-label="種別">
-    <button type="button" data-type="">すべて</button>
-    <button type="button" data-type="movie">映画</button>
-    <button type="button" data-type="anime">アニメ</button>
-    <button type="button" data-type="drama">ドラマ</button>
-  </div>
-  <div class="tabs" role="group" aria-label="並べ替え">
-    <button type="button" id="popular">盛り上がっている順</button>
-  </div>
-  <ul class="grid" id="grid"></ul>
-  <p class="status" id="status" role="status"></p>
-  <button type="button" class="more" id="more" hidden>もっと見る</button>
+  <section aria-labelledby="search-heading">
+    <h2 id="search-heading">作品を探す</h2>
+    <div class="tabs" role="group" aria-label="ホーム表示">
+      <button type="button" id="popular">盛り上がっている順</button>
+      <button type="button" id="featured">注目の考察</button>
+    </div>
+    <div id="work-filters">
+      <form id="search" role="search">
+        <input type="search" name="q" placeholder="作品名を検索" aria-label="作品名を検索">
+      </form>
+      <div class="tabs" role="group" aria-label="種別">
+        <button type="button" data-type="">すべて</button>
+        <button type="button" data-type="movie">映画</button>
+        <button type="button" data-type="anime">アニメ</button>
+        <button type="button" data-type="drama">ドラマ</button>
+      </div>
+    </div>
+    <section class="featured" id="featured-section" aria-labelledby="featured-heading" hidden>
+      <h2 id="featured-heading">注目の考察</h2>
+      <ul class="featured-grid" id="featured-grid" aria-label="注目の考察"></ul>
+      <p class="status" id="featured-status" role="status"></p>
+    </section>
+    <div id="works-results">
+      <ul class="grid" id="grid"></ul>
+      <p class="status" id="status" role="status"></p>
+      <button type="button" class="more" id="more" hidden>もっと見る</button>
+    </div>
+  </section>
 </main>
 <script>
 const LIMIT = 20;
@@ -45,6 +64,7 @@ const state = {
   q: params.get("q") || "",
   type: params.get("type") || "",
   popular: params.get("sort") === "popular",
+  featured: params.get("view") === "featured",
   offset: 0,
   loaded: 0
 };
@@ -53,8 +73,14 @@ const form = document.getElementById("search");
 const grid = document.getElementById("grid");
 const statusEl = document.getElementById("status");
 const moreBtn = document.getElementById("more");
+const featuredGrid = document.getElementById("featured-grid");
+const featuredStatus = document.getElementById("featured-status");
+const featuredSection = document.getElementById("featured-section");
+const workFilters = document.getElementById("work-filters");
+const worksResults = document.getElementById("works-results");
 const tabs = document.querySelectorAll(".tabs button[data-type]");
 const popularBtn = document.getElementById("popular");
+const featuredBtn = document.getElementById("featured");
 
 form.q.value = state.q;
 
@@ -82,13 +108,53 @@ function card(work) {
   return li;
 }
 
+function featuredCard(item) {
+  const li = el("li");
+  const article = el("article", "featured-card");
+  const year = item.work.year != null ? ` (${item.work.year})` : "";
+  article.append(el("p", "meta", `${item.work.title}${year} / ${item.genre}`));
+  article.append(el("h3", null, item.title));
+  article.append(el("p", "featured-content", item.content));
+  if (/^https?:\/\//i.test(item.url)) {
+    const source = el("a", "featured-source", "参考元");
+    source.href = item.url;
+    source.target = "_blank";
+    source.rel = "noopener noreferrer";
+    article.append(source);
+  }
+  li.append(article);
+  return li;
+}
+
+async function loadFeatured() {
+  featuredGrid.replaceChildren();
+  featuredStatus.replaceChildren("読み込み中…");
+  try {
+    const res = await fetch("/api/v1/analysis-contents/featured");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    featuredGrid.append(...data.items.map(featuredCard));
+    featuredStatus.replaceChildren(data.total === 0 ? "注目の考察はありません" : "");
+  } catch (err) {
+    const retry = el("button", null, "再読み込み");
+    retry.type = "button";
+    retry.onclick = loadFeatured;
+    featuredStatus.replaceChildren("注目の考察の読み込みに失敗しました。", retry);
+  }
+}
+
 function syncUI() {
   tabs.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.type === state.type)));
-  popularBtn.setAttribute("aria-pressed", String(state.popular));
+  popularBtn.setAttribute("aria-pressed", String(state.popular && !state.featured));
+  featuredBtn.setAttribute("aria-pressed", String(state.featured));
+  workFilters.hidden = state.featured;
+  worksResults.hidden = state.featured;
+  featuredSection.hidden = !state.featured;
   const p = new URLSearchParams();
   if (state.q) p.set("q", state.q);
   if (state.type) p.set("type", state.type);
-  if (state.popular) p.set("sort", "popular");
+  if (state.featured) p.set("view", "featured");
+  else if (state.popular) p.set("sort", "popular");
   history.replaceState(null, "", p.size ? `?${p}` : location.pathname);
 }
 
@@ -124,23 +190,33 @@ async function load(reset) {
 form.addEventListener("submit", e => {
   e.preventDefault();
   state.q = form.q.value.trim();
+  state.featured = false;
   syncUI();
   load(true);
 });
 tabs.forEach(b => b.addEventListener("click", () => {
   state.type = b.dataset.type;
+  state.featured = false;
   syncUI();
   load(true);
 }));
 popularBtn.addEventListener("click", () => {
+  state.featured = false;
   state.popular = !state.popular;
   syncUI();
   load(true);
 });
+featuredBtn.addEventListener("click", () => {
+  state.featured = true;
+  state.popular = false;
+  syncUI();
+  loadFeatured();
+});
 moreBtn.addEventListener("click", () => load(false));
 
 syncUI();
-load(true);
+if (state.featured) loadFeatured();
+else load(true);
 </script>
 </body>
 </html>
