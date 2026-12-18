@@ -143,6 +143,7 @@ func (s *Server) listWorkAnalysisContents(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_parameter", "offset must be a non-negative integer")
 		return
 	}
+	genre := query.Get("genre") // 任意。完全一致で絞り込む
 	ctx := r.Context()
 	wk, err := s.findWork(ctx, typ, id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -154,10 +155,45 @@ func (s *Server) listWorkAnalysisContents(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	// findWork の analysis_count は同じ JOIN で数えた件数なので、絞り込みなしならそのまま total に使う
+	total := wk.AnalysisCount
+	if genre != "" {
+		if err := s.db.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM synopsis_contents c
+WHERE c.work_type = ? AND c.work_id = ? AND c.genre = ?`, typ, id, genre).Scan(&total); err != nil {
+			writeInternalError(w, err)
+			return
+		}
+	}
+
+	// タブ用: 絞り込みに関係なく、この作品の考察に出るジャンルを初出順で
+	genres := []string{}
+	grows, err := s.db.QueryContext(ctx, `
+SELECT c.genre FROM synopsis_contents c
+WHERE c.work_type = ? AND c.work_id = ? AND c.genre <> ''
+GROUP BY c.genre ORDER BY MIN(c.id)`, typ, id)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	defer grows.Close()
+	for grows.Next() {
+		var g string
+		if err := grows.Scan(&g); err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		genres = append(genres, g)
+	}
+	if err := grows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
+	}
+
 	rows, err := s.db.QueryContext(ctx, `
-SELECT c.id, c.title FROM synopsis_contents c
-WHERE c.work_type = ? AND c.work_id = ?
-ORDER BY c.id LIMIT ? OFFSET ?`, typ, id, limit, offset)
+SELECT c.id, c.title, c.genre FROM synopsis_contents c
+WHERE c.work_type = ?1 AND c.work_id = ?2 AND (?3 = '' OR c.genre = ?3)
+ORDER BY c.id LIMIT ?4 OFFSET ?5`, typ, id, genre, limit, offset)
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -168,7 +204,7 @@ ORDER BY c.id LIMIT ? OFFSET ?`, typ, id, limit, offset)
 	items := []AnalysisContentSummary{}
 	for rows.Next() {
 		c := AnalysisContentSummary{Work: work}
-		if err := rows.Scan(&c.ID, &c.Title); err != nil {
+		if err := rows.Scan(&c.ID, &c.Title, &c.Genre); err != nil {
 			writeInternalError(w, err)
 			return
 		}
@@ -178,8 +214,7 @@ ORDER BY c.id LIMIT ? OFFSET ?`, typ, id, limit, offset)
 		writeInternalError(w, err)
 		return
 	}
-	// findWork の analysis_count は同じ JOIN で数えた件数なので total に使う
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": wk.AnalysisCount, "limit": limit, "offset": offset})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "genres": genres, "total": total, "limit": limit, "offset": offset})
 }
 
 // GET /api/v1/analysis-contents/featured 注目の考察
@@ -198,11 +233,11 @@ func (s *Server) getAnalysisContent(w http.ResponseWriter, r *http.Request) {
 	var image, url string
 	err := s.db.QueryRowContext(r.Context(), worksCTE+`
 SELECT c.id, w.type, w.id, w.title, w.image,
-       c.title, c.content, c.url, c.evidence, c.counterargument
+       c.title, c.genre, c.content, c.url, c.evidence, c.counterargument
 FROM synopsis_contents c
 JOIN works w ON w.type = c.work_type AND w.id = c.work_id
 WHERE c.id = ?`, id).Scan(&c.ID, &c.Work.Type, &c.Work.ID, &c.Work.Title, &image,
-		&c.Title, &c.Content, &url, &c.Evidence, &c.Counterargument)
+		&c.Title, &c.Genre, &c.Content, &url, &c.Evidence, &c.Counterargument)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found", "analysis content not found")
 		return

@@ -30,6 +30,7 @@ type WorkRef struct {
 type AnalysisContentSummary struct {
 	ID    int64    `json:"id"`
 	Title string   `json:"title"`
+	Genre string   `json:"genre"`
 	Work  WorkCard `json:"work"`
 }
 
@@ -38,6 +39,7 @@ type AnalysisContent struct {
 	ID              int64    `json:"id"`
 	Work            WorkCard `json:"work"`
 	Title           string   `json:"title"`
+	Genre           string   `json:"genre"`
 	Content         string   `json:"content"`
 	URL             *string  `json:"url"`
 	Evidence        string   `json:"evidence"`

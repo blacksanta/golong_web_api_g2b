@@ -32,11 +32,15 @@
   .cards button { display: block; width: 100%; padding: 12px 14px; border: 1px solid #333; border-radius: 8px; background: #1a1a1a; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .cards .label { float: right; font-size: 11px; color: #aaa; }
   .cards .title { margin: 0; font-size: 15px; }
+  .cards .badge { display: inline-block; margin-bottom: 6px; }
+  .work-tabs { margin: 24px 0 0; flex-wrap: wrap; }
+  .work-tabs + .cards { margin-top: 12px; }
   /* 考察詳細ポップアップ */
   dialog { width: min(640px, calc(100% - 32px)); max-height: 85vh; box-sizing: border-box; padding: 24px; border: 1px solid #333; border-radius: 12px; background: #1a1a1a; color: #eee; }
   dialog::backdrop { background: rgba(0, 0, 0, .6); }
   dialog .close { position: sticky; top: 0; float: right; width: 32px; height: 32px; border: none; border-radius: 50%; background: #333; color: #eee; font-size: 18px; cursor: pointer; }
   dialog .label { font-size: 11px; color: #aaa; }
+  dialog .badge { margin-left: 8px; }
   dialog h1 { margin: 4px 0 16px; font-size: 20px; }
   dialog h2 { margin: 24px 0 8px; font-size: 16px; }
   dialog p { margin: 0; font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
@@ -214,22 +218,53 @@ async function renderWork(type, id) {
   info.append(el("h1", null, work.title), el("p", "meta", meta), el("p", "synopsis", work.synopsis), badges);
   head.append(poster(work), info);
 
+  const genreTabs = el("div", "tabs work-tabs");
+  genreTabs.setAttribute("role", "group");
+  genreTabs.setAttribute("aria-label", "ジャンル");
+  genreTabs.hidden = true;
   const cards = el("ul", "cards");
   const cardsStatus = el("p", "status");
   const more = el("button", "more", "もっと見る");
   more.type = "button";
-  let offset = 0;
+  let offset = 0, genre = "", tabsBuilt = false;
+  let contentsSeq = 0; // タブを続けて切り替えたとき、古い fetch の結果で描画しないための番号
+  function selectGenre(g) {
+    genre = g;
+    offset = 0;
+    cards.replaceChildren();
+    genreTabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.genre === g)));
+    loadContents();
+  }
+  function buildTabs(genres) {
+    tabsBuilt = true;
+    if (genres.length === 0) return;
+    for (const g of ["", ...genres]) {
+      const b = el("button", null, g || "すべて");
+      b.type = "button";
+      b.dataset.genre = g;
+      b.setAttribute("aria-pressed", String(g === genre));
+      b.onclick = () => selectGenre(g);
+      genreTabs.append(b);
+    }
+    genreTabs.hidden = false;
+  }
   async function loadContents() {
+    const cseq = ++contentsSeq;
     more.hidden = true;
     cardsStatus.replaceChildren("読み込み中…");
     try {
-      const data = await getJSON(`${base}/analysis/contents?limit=${LIMIT}&offset=${offset}`);
-      if (seq !== workSeq || !data) return;
+      const p = new URLSearchParams({ limit: LIMIT, offset });
+      if (genre) p.set("genre", genre);
+      const data = await getJSON(`${base}/analysis/contents?${p}`);
+      if (seq !== workSeq || cseq !== contentsSeq || !data) return;
+      if (!tabsBuilt) buildTabs(data.genres);
       cards.append(...data.items.map(c => {
         const b = el("button");
         b.type = "button";
         b.onclick = () => openContent(c.id);
-        b.append(el("span", "label", "ネタバレあり"), el("p", "title", c.title));
+        b.append(el("span", "label", "ネタバレあり"));
+        if (c.genre) b.append(el("span", "badge", c.genre));
+        b.append(el("p", "title", c.title));
         const li = el("li");
         li.append(b);
         return li;
@@ -238,12 +273,12 @@ async function renderWork(type, id) {
       cardsStatus.replaceChildren(data.total === 0 ? "考察はまだありません" : "");
       more.hidden = offset >= data.total;
     } catch (err) {
-      retryStatus(cardsStatus, loadContents);
+      if (cseq === contentsSeq) retryStatus(cardsStatus, loadContents);
     }
   }
   more.onclick = loadContents;
 
-  workView.replaceChildren(head, cards, cardsStatus, more);
+  workView.replaceChildren(head, genreTabs, cards, cardsStatus, more);
   loadContents();
 }
 
@@ -274,7 +309,9 @@ async function openContent(id) {
   }
   const title = el("h1", null, c.title);
   title.id = "content-title";
-  dialogBody.replaceChildren(el("span", "label", "ネタバレあり"), title, el("p", null, c.content));
+  dialogBody.replaceChildren(el("span", "label", "ネタバレあり"));
+  if (c.genre) dialogBody.append(el("span", "badge", c.genre));
+  dialogBody.append(title, el("p", null, c.content));
   const section = (heading, text) => { if (text) dialogBody.append(el("h2", null, heading), el("p", null, text)); };
   section("根拠となるシーン・台詞", c.evidence);
   section("反論・別解釈", c.counterargument);
