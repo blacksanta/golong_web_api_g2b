@@ -153,12 +153,18 @@ func workPathParams(w http.ResponseWriter, r *http.Request) (typ string, id int6
 		writeError(w, http.StatusBadRequest, "invalid_type", "type must be movie, drama or anime")
 		return "", 0, false
 	}
+	id, ok = pathID(w, r)
+	return typ, id, ok
+}
+
+// pathID は {id} が 1 以上の整数か検証する。不正なら 400 を書いて ok=false を返す。
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id < 1 {
 		writeError(w, http.StatusBadRequest, "invalid_parameter", "id must be a positive integer")
-		return "", 0, false
+		return 0, false
 	}
-	return typ, id, true
+	return id, true
 }
 
 // GET /api/v1/works/{type}/{id}/analysis/contents 作品の考察コンテンツ一覧
@@ -226,6 +232,33 @@ func (s *Server) getFeaturedAnalysisContent(w http.ResponseWriter, r *http.Reque
 
 // GET /api/v1/analysis-contents/{id} 考察コンテンツ詳細
 func (s *Server) getAnalysisContent(w http.ResponseWriter, r *http.Request) {
-	// TODO: 実装
-	http.Error(w, http.StatusText(http.StatusNotImplemented), http.StatusNotImplemented)
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var c AnalysisContent
+	var image, url string
+	err := s.db.QueryRowContext(r.Context(), worksCTE+`
+SELECT c.id, c.analysis_id, w.type, w.id, w.title, w.image,
+       c.title, c.content, c.url, c.evidence, c.counterargument
+FROM synopsis_contents c
+JOIN synopsises s ON s.id = c.analysis_id
+JOIN works w ON w.type = s.work_type AND w.id = s.work_id
+WHERE c.id = ?`, id).Scan(&c.ID, &c.AnalysisID, &c.Work.Type, &c.Work.ID, &c.Work.Title, &image,
+		&c.Title, &c.Content, &url, &c.Evidence, &c.Counterargument)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "analysis content not found")
+		return
+	}
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	if image != "" {
+		c.Work.Image = &image
+	}
+	if url != "" {
+		c.URL = &url
+	}
+	writeJSON(w, http.StatusOK, c)
 }

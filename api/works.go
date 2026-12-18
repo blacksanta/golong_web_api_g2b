@@ -46,6 +46,18 @@ type AnalysisContentSummary struct {
 	Work  WorkCard `json:"work"`
 }
 
+// AnalysisContent は考察コンテンツ（説）の詳細。
+type AnalysisContent struct {
+	ID              int64    `json:"id"`
+	AnalysisID      int64    `json:"analysis_id"`
+	Work            WorkCard `json:"work"`
+	Title           string   `json:"title"`
+	Content         string   `json:"content"`
+	URL             *string  `json:"url"`
+	Evidence        string   `json:"evidence"`
+	Counterargument string   `json:"counterargument"`
+}
+
 // WorkCard は WorkRef に image を足したもの（埋め込みで JSON は平ら）。
 type WorkCard struct {
 	WorkRef
