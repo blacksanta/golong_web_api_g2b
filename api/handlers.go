@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -90,14 +91,8 @@ func (s *Server) listWorkRanking(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/v1/works/{type}/{id} 作品詳細
 func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
-	typ := r.PathValue("type")
-	if !workTypes[typ] {
-		writeError(w, http.StatusBadRequest, "invalid_type", "type must be movie, drama or anime")
-		return
-	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id < 1 {
-		writeError(w, http.StatusBadRequest, "invalid_parameter", "id must be a positive integer")
+	typ, id, ok := workPathParams(w, r)
+	if !ok {
 		return
 	}
 	wk, err := s.findWork(r.Context(), typ, id)
@@ -114,8 +109,56 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/v1/works/{type}/{id}/analysis 作品の考察
 func (s *Server) getWorkAnalysis(w http.ResponseWriter, r *http.Request) {
-	// TODO: 実装
-	http.Error(w, http.StatusText(http.StatusNotImplemented), http.StatusNotImplemented)
+	typ, id, ok := workPathParams(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	// synopsises は作品テーブルへの外部キーを持たないため、作品の存在はここで確かめる
+	wk, err := s.findWork(ctx, typ, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "work not found")
+		return
+	}
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+
+	a := Analysis{Work: WorkRef{Type: wk.Type, ID: wk.ID, Title: wk.Title}}
+	var foreshadowing, statements, references string
+	err = s.db.QueryRowContext(ctx, `
+SELECT id, theme, last_interpretation, foreshadowing, statements, summary, reference
+FROM synopsises WHERE work_type = ? AND work_id = ?`, typ, id).
+		Scan(&a.ID, &a.Theme, &a.LastInterpretation, &foreshadowing, &statements, &a.Summary, &references)
+	// theme が空の行は考察が未作成（実 DB のドラマ）なので、行が無いのと同じ扱い
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && a.Theme == "") {
+		writeError(w, http.StatusNotFound, "not_found", "analysis not found")
+		return
+	}
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	a.Foreshadowing = json.RawMessage(foreshadowing)
+	a.Statements = json.RawMessage(statements)
+	a.References = json.RawMessage(references)
+	writeJSON(w, http.StatusOK, a)
+}
+
+// workPathParams は {type} と {id} を検証する。不正なら 400 を書いて ok=false を返す。
+func workPathParams(w http.ResponseWriter, r *http.Request) (typ string, id int64, ok bool) {
+	typ = r.PathValue("type")
+	if !workTypes[typ] {
+		writeError(w, http.StatusBadRequest, "invalid_type", "type must be movie, drama or anime")
+		return "", 0, false
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		writeError(w, http.StatusBadRequest, "invalid_parameter", "id must be a positive integer")
+		return "", 0, false
+	}
+	return typ, id, true
 }
 
 // GET /api/v1/works/{type}/{id}/analysis/contents 作品の考察コンテンツ一覧

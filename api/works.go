@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,24 @@ type Work struct {
 	Synopsis      string   `json:"synopsis"`
 	Image         *string  `json:"image"`
 	AnalysisCount int      `json:"analysis_count"`
+}
+
+// Analysis は作品の考察。JSON 列は DB の値をそのまま埋め込む。
+type Analysis struct {
+	ID                 int64           `json:"id"`
+	Work               WorkRef         `json:"work"`
+	Theme              string          `json:"theme"`
+	LastInterpretation string          `json:"last_interpretation"`
+	Foreshadowing      json.RawMessage `json:"foreshadowing"`
+	Statements         json.RawMessage `json:"statements"`
+	Summary            string          `json:"summary"`
+	References         json.RawMessage `json:"references"` // DB 列は reference
+}
+
+type WorkRef struct {
+	Type  string `json:"type"`
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
 }
 
 var workTypes = map[string]bool{"movie": true, "drama": true, "anime": true}
