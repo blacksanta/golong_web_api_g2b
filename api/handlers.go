@@ -163,8 +163,59 @@ func workPathParams(w http.ResponseWriter, r *http.Request) (typ string, id int6
 
 // GET /api/v1/works/{type}/{id}/analysis/contents 作品の考察コンテンツ一覧
 func (s *Server) listWorkAnalysisContents(w http.ResponseWriter, r *http.Request) {
-	// TODO: 実装
-	http.Error(w, http.StatusText(http.StatusNotImplemented), http.StatusNotImplemented)
+	typ, id, ok := workPathParams(w, r)
+	if !ok {
+		return
+	}
+	query := r.URL.Query()
+	limit, err := intParam(query.Get("limit"), 20, 1, 100)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_parameter", "limit must be an integer between 1 and 100")
+		return
+	}
+	offset, err := intParam(query.Get("offset"), 0, 0, math.MaxInt32)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_parameter", "offset must be a non-negative integer")
+		return
+	}
+	ctx := r.Context()
+	wk, err := s.findWork(ctx, typ, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "not_found", "work not found")
+		return
+	}
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+
+	rows, err := s.db.QueryContext(ctx, `
+SELECT c.id, c.title FROM synopsis_contents c
+JOIN synopsises s ON s.id = c.analysis_id
+WHERE s.work_type = ? AND s.work_id = ?
+ORDER BY c.id LIMIT ? OFFSET ?`, typ, id, limit, offset)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	defer rows.Close()
+
+	work := WorkCard{WorkRef: WorkRef{Type: wk.Type, ID: wk.ID, Title: wk.Title}, Image: wk.Image}
+	items := []AnalysisContentSummary{}
+	for rows.Next() {
+		c := AnalysisContentSummary{Work: work}
+		if err := rows.Scan(&c.ID, &c.Title); err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		items = append(items, c)
+	}
+	if err := rows.Err(); err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	// findWork の analysis_count は同じ JOIN で数えた件数なので total に使う
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": wk.AnalysisCount, "limit": limit, "offset": offset})
 }
 
 // GET /api/v1/analysis-contents/featured 注目の考察

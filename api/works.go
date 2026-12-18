@@ -39,6 +39,19 @@ type WorkRef struct {
 	Title string `json:"title"`
 }
 
+// AnalysisContentSummary は考察コンテンツ一覧・注目の考察の要素。
+type AnalysisContentSummary struct {
+	ID    int64    `json:"id"`
+	Title string   `json:"title"`
+	Work  WorkCard `json:"work"`
+}
+
+// WorkCard は WorkRef に image を足したもの（埋め込みで JSON は平ら）。
+type WorkCard struct {
+	WorkRef
+	Image *string `json:"image"`
+}
+
 var workTypes = map[string]bool{"movie": true, "drama": true, "anime": true}
 
 // 3 種別の作品テーブルを 1 つにまとめる CTE。
