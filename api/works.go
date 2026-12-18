@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strconv"
 	"strings"
 )
@@ -19,18 +18,6 @@ type Work struct {
 	Synopsis      string   `json:"synopsis"`
 	Image         *string  `json:"image"`
 	AnalysisCount int      `json:"analysis_count"`
-}
-
-// Analysis は作品の考察。JSON 列は DB の値をそのまま埋め込む。
-type Analysis struct {
-	ID                 int64           `json:"id"`
-	Work               WorkRef         `json:"work"`
-	Theme              string          `json:"theme"`
-	LastInterpretation string          `json:"last_interpretation"`
-	Foreshadowing      json.RawMessage `json:"foreshadowing"`
-	Statements         json.RawMessage `json:"statements"`
-	Summary            string          `json:"summary"`
-	References         json.RawMessage `json:"references"` // DB 列は reference
 }
 
 type WorkRef struct {
@@ -49,7 +36,6 @@ type AnalysisContentSummary struct {
 // AnalysisContent は考察コンテンツ（説）の詳細。
 type AnalysisContent struct {
 	ID              int64    `json:"id"`
-	AnalysisID      int64    `json:"analysis_id"`
 	Work            WorkCard `json:"work"`
 	Title           string   `json:"title"`
 	Content         string   `json:"content"`
@@ -109,8 +95,7 @@ func (s *Server) findWork(ctx context.Context, typ string, id int64) (Work, erro
 	rows, err := s.db.QueryContext(ctx, worksCTE+`
 SELECT w.type, w.id, w.title, w.year, w.directors, w.genre, w.synopsis, w.image, COUNT(c.id)
 FROM works w
-LEFT JOIN synopsises s ON s.work_type = w.type AND s.work_id = w.id
-LEFT JOIN synopsis_contents c ON c.analysis_id = s.id
+LEFT JOIN synopsis_contents c ON c.work_type = w.type AND c.work_id = w.id
 WHERE w.type = ?1 AND w.id = ?2
 GROUP BY w.type, w.id`, typ, id)
 	if err != nil {

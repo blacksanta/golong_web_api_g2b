@@ -2,7 +2,6 @@ package api
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -41,8 +40,7 @@ func (s *Server) listWorks(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.QueryContext(ctx, worksCTE+`
 SELECT w.type, w.id, w.title, w.year, w.directors, w.genre, w.synopsis, w.image, COUNT(c.id)
 FROM works w
-LEFT JOIN synopsises s ON s.work_type = w.type AND s.work_id = w.id
-LEFT JOIN synopsis_contents c ON c.analysis_id = s.id`+worksWhere+`
+LEFT JOIN synopsis_contents c ON c.work_type = w.type AND c.work_id = w.id`+worksWhere+`
 GROUP BY w.type, w.id
 ORDER BY w.year DESC, w.title ASC, w.type, w.id
 LIMIT ?3 OFFSET ?4`, typ, q, limit, offset)
@@ -107,45 +105,6 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, wk)
 }
 
-// GET /api/v1/works/{type}/{id}/analysis 作品の考察
-func (s *Server) getWorkAnalysis(w http.ResponseWriter, r *http.Request) {
-	typ, id, ok := workPathParams(w, r)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	// synopsises は作品テーブルへの外部キーを持たないため、作品の存在はここで確かめる
-	wk, err := s.findWork(ctx, typ, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "not_found", "work not found")
-		return
-	}
-	if err != nil {
-		writeInternalError(w, err)
-		return
-	}
-
-	a := Analysis{Work: WorkRef{Type: wk.Type, ID: wk.ID, Title: wk.Title}}
-	var foreshadowing, statements, references string
-	err = s.db.QueryRowContext(ctx, `
-SELECT id, theme, last_interpretation, foreshadowing, statements, summary, reference
-FROM synopsises WHERE work_type = ? AND work_id = ?`, typ, id).
-		Scan(&a.ID, &a.Theme, &a.LastInterpretation, &foreshadowing, &statements, &a.Summary, &references)
-	// theme が空の行は考察が未作成（実 DB のドラマ）なので、行が無いのと同じ扱い
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && a.Theme == "") {
-		writeError(w, http.StatusNotFound, "not_found", "analysis not found")
-		return
-	}
-	if err != nil {
-		writeInternalError(w, err)
-		return
-	}
-	a.Foreshadowing = json.RawMessage(foreshadowing)
-	a.Statements = json.RawMessage(statements)
-	a.References = json.RawMessage(references)
-	writeJSON(w, http.StatusOK, a)
-}
-
 // workPathParams は {type} と {id} を検証する。不正なら 400 を書いて ok=false を返す。
 func workPathParams(w http.ResponseWriter, r *http.Request) (typ string, id int64, ok bool) {
 	typ = r.PathValue("type")
@@ -197,8 +156,7 @@ func (s *Server) listWorkAnalysisContents(w http.ResponseWriter, r *http.Request
 
 	rows, err := s.db.QueryContext(ctx, `
 SELECT c.id, c.title FROM synopsis_contents c
-JOIN synopsises s ON s.id = c.analysis_id
-WHERE s.work_type = ? AND s.work_id = ?
+WHERE c.work_type = ? AND c.work_id = ?
 ORDER BY c.id LIMIT ? OFFSET ?`, typ, id, limit, offset)
 	if err != nil {
 		writeInternalError(w, err)
@@ -239,12 +197,11 @@ func (s *Server) getAnalysisContent(w http.ResponseWriter, r *http.Request) {
 	var c AnalysisContent
 	var image, url string
 	err := s.db.QueryRowContext(r.Context(), worksCTE+`
-SELECT c.id, c.analysis_id, w.type, w.id, w.title, w.image,
+SELECT c.id, w.type, w.id, w.title, w.image,
        c.title, c.content, c.url, c.evidence, c.counterargument
 FROM synopsis_contents c
-JOIN synopsises s ON s.id = c.analysis_id
-JOIN works w ON w.type = s.work_type AND w.id = s.work_id
-WHERE c.id = ?`, id).Scan(&c.ID, &c.AnalysisID, &c.Work.Type, &c.Work.ID, &c.Work.Title, &image,
+JOIN works w ON w.type = c.work_type AND w.id = c.work_id
+WHERE c.id = ?`, id).Scan(&c.ID, &c.Work.Type, &c.Work.ID, &c.Work.Title, &image,
 		&c.Title, &c.Content, &url, &c.Evidence, &c.Counterargument)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found", "analysis content not found")
