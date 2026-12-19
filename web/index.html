@@ -20,6 +20,14 @@
   .meta { margin: 0; font-size: 12px; color: #aaa; }
   .status { margin: 24px 0; text-align: center; color: #aaa; }
   .more { display: block; margin: 24px auto 0; padding: 8px 24px; }
+  /* 注目の考察 */
+  .featured { margin: 8px 0 36px; }
+  .featured-grid { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .featured-card { height: 100%; box-sizing: border-box; padding: 16px; border: 1px solid #333; border-radius: 10px; background: #1b1b1b; }
+  .featured-card h3 { margin: 8px 0; font-size: 16px; }
+  .featured-card .meta a { text-decoration: underline; }
+  .featured-content { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; margin: 0 0 12px; color: #ccc; font-size: 14px; line-height: 1.6; }
+  .featured-source { color: #9dc8ff; font-size: 13px; }
   /* 作品詳細 */
   .back { display: inline-block; margin-bottom: 12px; font-size: 14px; color: #aaa; }
   .head { display: flex; gap: 16px; align-items: flex-start; }
@@ -51,18 +59,31 @@
 <body>
 <main>
   <section id="list-view" hidden>
-    <form id="search" role="search">
-      <input type="search" name="q" placeholder="作品名を検索" aria-label="作品名を検索">
-    </form>
-    <div class="tabs" role="group" aria-label="種別">
-      <button type="button" data-type="">すべて</button>
-      <button type="button" data-type="movie">映画</button>
-      <button type="button" data-type="anime">アニメ</button>
-      <button type="button" data-type="drama">ドラマ</button>
+    <div class="tabs" role="group" aria-label="ホーム表示">
+      <button type="button" id="popular">盛り上がっている順</button>
+      <button type="button" id="featured">注目の考察</button>
     </div>
-    <ul class="grid" id="grid"></ul>
-    <p class="status" id="status" role="status"></p>
-    <button type="button" class="more" id="more" hidden>もっと見る</button>
+    <div id="work-filters">
+      <form id="search" role="search">
+        <input type="search" name="q" placeholder="作品名を検索" aria-label="作品名を検索">
+      </form>
+      <div class="tabs" role="group" aria-label="種別">
+        <button type="button" data-type="">すべて</button>
+        <button type="button" data-type="movie">映画</button>
+        <button type="button" data-type="anime">アニメ</button>
+        <button type="button" data-type="drama">ドラマ</button>
+      </div>
+    </div>
+    <section class="featured" id="featured-section" aria-labelledby="featured-heading" hidden>
+      <h2 id="featured-heading">注目の考察</h2>
+      <ul class="featured-grid" id="featured-grid" aria-label="注目の考察"></ul>
+      <p class="status" id="featured-status" role="status"></p>
+    </section>
+    <div id="works-results">
+      <ul class="grid" id="grid"></ul>
+      <p class="status" id="status" role="status"></p>
+      <button type="button" class="more" id="more" hidden>もっと見る</button>
+    </div>
   </section>
   <a href="/" class="back" id="back" hidden>← 作品一覧へ</a>
   <section id="work-view" hidden></section>
@@ -104,7 +125,14 @@ const form = document.getElementById("search");
 const grid = document.getElementById("grid");
 const statusEl = document.getElementById("status");
 const moreBtn = document.getElementById("more");
-const tabs = document.querySelectorAll(".tabs button");
+const tabs = document.querySelectorAll(".tabs button[data-type]");
+const popularBtn = document.getElementById("popular");
+const featuredBtn = document.getElementById("featured");
+const workFilters = document.getElementById("work-filters");
+const worksResults = document.getElementById("works-results");
+const featuredSection = document.getElementById("featured-section");
+const featuredGrid = document.getElementById("featured-grid");
+const featuredStatus = document.getElementById("featured-status");
 let state = null; // 初回表示で初期化。以降は一覧の DOM と状態を保持して戻ったときに再利用する
 
 function card(work) {
@@ -118,11 +146,52 @@ function card(work) {
   return li;
 }
 
+function featuredCard(item) {
+  const article = el("article", "featured-card");
+  const workLink = el("a", null, item.work.title);
+  workLink.href = `/works/${item.work.type}/${item.work.id}`;
+  const meta = el("p", "meta");
+  const year = item.work.year != null ? ` (${item.work.year})` : "";
+  meta.append(workLink, `${year} / ${item.genre}`);
+  article.append(meta, el("h3", null, item.title), el("p", "featured-content", item.content));
+  if (/^https?:\/\//i.test(item.url)) {
+    const source = el("a", "featured-source", "参考元");
+    source.href = item.url;
+    source.target = "_blank";
+    source.rel = "noopener noreferrer";
+    article.append(source);
+  }
+  const li = el("li");
+  li.append(article);
+  return li;
+}
+
+async function loadFeatured() {
+  featuredGrid.replaceChildren();
+  featuredStatus.replaceChildren("読み込み中…");
+  try {
+    const res = await fetch("/api/v1/analysis-contents/featured");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    featuredGrid.append(...data.items.map(featuredCard));
+    featuredStatus.replaceChildren(data.total === 0 ? "注目の考察はありません" : "");
+  } catch (err) {
+    retryStatus(featuredStatus, loadFeatured);
+  }
+}
+
 function syncUI() {
   tabs.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.type === state.type)));
+  popularBtn.setAttribute("aria-pressed", String(state.popular && !state.featured));
+  featuredBtn.setAttribute("aria-pressed", String(state.featured));
+  workFilters.hidden = state.featured;
+  worksResults.hidden = state.featured;
+  featuredSection.hidden = !state.featured;
   const p = new URLSearchParams();
   if (state.q) p.set("q", state.q);
   if (state.type) p.set("type", state.type);
+  if (state.featured) p.set("view", "featured");
+  else if (state.popular) p.set("sort", "popular");
   history.replaceState(null, "", p.size ? `?${p}` : location.pathname);
   backLink.href = location.pathname + location.search; // 戻るとき検索条件を保つ
 }
@@ -139,7 +208,8 @@ async function load(reset) {
   if (state.q) p.set("q", state.q);
   if (state.type) p.set("type", state.type);
   try {
-    const res = await fetch(`/api/v1/works?${p}`);
+    const endpoint = state.popular ? "/api/v1/works/ranking" : "/api/v1/works";
+    const res = await fetch(`${endpoint}?${p}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     grid.append(...data.items.map(card));
@@ -155,25 +225,41 @@ async function load(reset) {
 form.addEventListener("submit", e => {
   e.preventDefault();
   state.q = form.q.value.trim();
+  state.featured = false;
   syncUI();
   load(true);
 });
 tabs.forEach(b => b.addEventListener("click", () => {
   state.type = b.dataset.type;
+  state.featured = false;
   syncUI();
   load(true);
 }));
+popularBtn.addEventListener("click", () => {
+  state.featured = false;
+  state.popular = !state.popular;
+  syncUI();
+  load(true);
+});
+featuredBtn.addEventListener("click", () => {
+  state.featured = true;
+  state.popular = false;
+  syncUI();
+  loadFeatured();
+});
 moreBtn.addEventListener("click", () => load(false));
 
 function renderList() {
   document.title = "作品検索";
   const params = new URLSearchParams(location.search);
   const q = params.get("q") || "", type = params.get("type") || "";
-  if (state && state.q === q && state.type === type) return;
-  state = { q, type, offset: 0, loaded: 0 };
+  const popular = params.get("sort") === "popular", featured = params.get("view") === "featured";
+  if (state && state.q === q && state.type === type && state.popular === popular && state.featured === featured) return;
+  state = { q, type, popular, featured, offset: 0, loaded: 0 };
   form.q.value = q;
   syncUI();
-  load(true);
+  if (featured) loadFeatured();
+  else load(true);
 }
 
 // ---- 作品詳細 `/works/{type}/{id}` ----
