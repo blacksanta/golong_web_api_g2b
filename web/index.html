@@ -28,6 +28,13 @@
   .featured-card .meta a { text-decoration: underline; }
   .featured-content { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; margin: 0 0 12px; color: #ccc; font-size: 14px; line-height: 1.6; }
   .featured-source { color: #9dc8ff; font-size: 13px; }
+  .featured-card { position: relative; }
+  .featured-card:hover { border-color: #555; }
+  .featured-card a { position: relative; z-index: 1; } /* カード全体を覆うボタンより上に出してリンクを押せるようにする */
+  .featured-open { padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .featured-open::after { content: ""; position: absolute; inset: 0; border-radius: 10px; } /* タイトルのボタンでカード全体をクリック可能にする */
+  .featured-open:focus-visible { outline: none; }
+  .featured-open:focus-visible::after { outline: 2px solid #9dc8ff; }
   /* 作品詳細 */
   .back { display: inline-block; margin-bottom: 12px; font-size: 14px; color: #aaa; }
   .head { display: flex; gap: 16px; align-items: flex-start; }
@@ -153,7 +160,12 @@ function featuredCard(item) {
   const meta = el("p", "meta");
   const year = item.work.year != null ? ` (${item.work.year})` : "";
   meta.append(workLink, `${year} / ${item.genre}`);
-  article.append(meta, el("h3", null, item.title), el("p", "featured-content", item.content));
+  const open = el("button", "featured-open", item.title);
+  open.type = "button";
+  open.onclick = () => openContent(item.id);
+  const heading = el("h3");
+  heading.append(open);
+  article.append(meta, heading, el("p", "featured-content", item.content));
   if (/^https?:\/\//i.test(item.url)) {
     const source = el("a", "featured-source", "参考元");
     source.href = item.url;
