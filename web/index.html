@@ -82,6 +82,7 @@
       </div>
     </div>
     <section class="featured" id="featured-section" aria-labelledby="featured-heading" hidden>
+      <a href="/" class="back" id="featured-back">← 作品一覧へ</a>
       <h2 id="featured-heading">注目の考察</h2>
       <ul class="featured-grid" id="featured-grid" aria-label="注目の考察"></ul>
       <p class="status" id="featured-status" role="status"></p>
@@ -140,6 +141,7 @@ const worksResults = document.getElementById("works-results");
 const featuredSection = document.getElementById("featured-section");
 const featuredGrid = document.getElementById("featured-grid");
 const featuredStatus = document.getElementById("featured-status");
+const featuredBack = document.getElementById("featured-back");
 let state = null; // 初回表示で初期化。以降は一覧の DOM と状態を保持して戻ったときに再利用する
 
 function card(work) {
@@ -202,6 +204,7 @@ function syncUI() {
   const p = new URLSearchParams();
   if (state.q) p.set("q", state.q);
   if (state.type) p.set("type", state.type);
+  featuredBack.href = p.size ? `/?${p}` : "/"; // 検索語と種別を残して一覧へ戻る
   if (state.featured) p.set("view", "featured");
   else if (state.popular) p.set("sort", "popular");
   history.replaceState(null, "", p.size ? `?${p}` : location.pathname);
